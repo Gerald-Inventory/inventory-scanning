@@ -2,145 +2,242 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Battery Efficient Scanner</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mobile Inventory Pro</title>
     <script src="https://unpkg.com/html5-qrcode"></script>
     <style>
-        body { font-family: -apple-system, sans-serif; margin: 15px; background: #f8f9fa; }
-        #reader { width: 100%; max-width: 450px; margin: 10px auto; display: none; border-radius: 8px; overflow: hidden; }
-        .controls { max-width: 450px; margin: auto; display: flex; flex-direction: column; gap: 12px; }
-        input, button { padding: 14px; border-radius: 8px; border: 1px solid #ddd; font-size: 16px; }
+        :root {
+            --primary: #2563eb;
+            --success: #16a34a;
+            --danger: #dc2626;
+            --bg: #f1f5f9;
+        }
+
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+            margin: 0; 
+            padding: 15px; 
+            background: var(--bg); 
+            color: #1e293b;
+        }
+
+        .container { max-width: 500px; margin: auto; }
+
+        /* Card Layout */
+        .card {
+            background: white;
+            padding: 16px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+            margin-bottom: 16px;
+        }
+
+        h2 { font-size: 1.25rem; margin-top: 0; text-align: center; color: #0f172a; }
+
+        /* Scanner Area */
+        #reader { 
+            width: 100%; 
+            border-radius: 8px; 
+            overflow: hidden; 
+            display: none; 
+            margin-bottom: 15px;
+        }
+
+        /* Form Styling */
+        .form-group { margin-bottom: 12px; }
+        label { display: block; font-size: 0.875rem; font-weight: 600; margin-bottom: 4px; color: #475569; }
         
-        /* Action Buttons */
-        .btn-scan { background: #000; color: white; font-weight: bold; }
-        .btn-stop { background: #dc3545; color: white; display: none; }
-        .btn-save { background: #28a745; color: white; margin-top: 10px; }
-        .btn-export { background: #007bff; color: white; }
-        
-        table { width: 100%; margin-top: 20px; border-collapse: collapse; font-size: 14px; }
-        th, td { border: 1px solid #eee; padding: 10px; text-align: left; background: white; }
-        .status { text-align: center; color: #666; font-size: 0.9em; margin-bottom: 5px; }
+        input {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 16px; /* Prevents iOS/Android auto-zoom */
+            box-sizing: border-box;
+            background: #fff;
+        }
+
+        input:read-only { background: #f8fafc; color: #64748b; }
+
+        .qty-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        /* Mobile Action Buttons */
+        button {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        button:active { opacity: 0.8; }
+
+        .btn-scan { background: var(--primary); color: white; }
+        .btn-stop { background: var(--danger); color: white; display: none; }
+        .btn-save { background: var(--success); color: white; margin-top: 8px; }
+        .btn-outline { background: white; color: #475569; border: 1px solid #cbd5e1; }
+
+        /* Table Design */
+        .table-container { overflow-x: auto; border-radius: 8px; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        th { background: #f8fafc; padding: 12px; text-align: left; border-bottom: 2px solid #e2e8f0; }
+        td { padding: 12px; border-bottom: 1px solid #e2e8f0; }
+
+        .status-badge {
+            text-align: center;
+            font-size: 0.75rem;
+            margin-bottom: 8px;
+            color: #64748b;
+        }
     </style>
 </head>
 <body>
 
-    <div class="controls">
-        <p class="status" id="camStatus">Camera: Off</p>
-        <button id="btnStart" class="btn-scan" onclick="toggleCamera(true)">📸 Open Camera</button>
-        <button id="btnStop" class="btn-stop" onclick="toggleCamera(false)">❌ Close Camera</button>
+<div class="container">
+    <div class="card">
+        <h2>📦 Inventory Scanner</h2>
+        <div class="status-badge" id="camStatus">Hardware: Idle</div>
+        
+        <button id="btnStart" class="btn-scan" onclick="toggleCamera(true)">📷 Start New Scan</button>
+        <button id="btnStop" class="btn-stop" onclick="toggleCamera(false)">⏹ Stop Camera</button>
         
         <div id="reader"></div>
 
-        <input type="text" id="item_code" placeholder="Item Code" readonly style="background: #e9ecef;">
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-            <input type="number" id="min_qty" placeholder="Min Qty">
-            <input type="number" id="max_qty" placeholder="Max Qty">
+        <div class="form-group">
+            <label>Scanned Item Code</label>
+            <input type="text" id="item_code" placeholder="Scan result appears here..." readonly>
         </div>
-        <button class="btn-save" onclick="saveEntry()">💾 Save to List</button>
-        
-        <hr style="width: 100%; border: 0; border-top: 1px solid #ddd; margin: 10px 0;">
-        
-        <input type="email" id="email_to" placeholder="Recipient Email Address">
-        <button class="btn-export" onclick="sendEmail()">📧 Send via Email</button>
-        <button class="btn-export" style="background:#6c757d;" onclick="downloadCSV()">📥 Download CSV</button>
+
+        <div class="qty-grid">
+            <div class="form-group">
+                <label>Min Qty</label>
+                <input type="number" id="min_qty" inputmode="numeric" placeholder="0">
+            </div>
+            <div class="form-group">
+                <label>Max Qty</label>
+                <input type="number" id="max_qty" inputmode="numeric" placeholder="0">
+            </div>
+        </div>
+
+        <button class="btn-save" onclick="saveEntry()">✅ Save Record</button>
     </div>
 
-    <table id="inventoryTable">
-        <thead>
-            <tr><th>Code</th><th>Min</th><th>Max</th></tr>
-        </thead>
-        <tbody id="inventoryBody"></tbody>
-    </table>
+    <div class="card">
+        <label>Export Options</label>
+        <input type="email" id="email_to" placeholder="email@address.com" style="margin-bottom: 10px;">
+        <div class="qty-grid">
+            <button class="btn-outline" onclick="sendEmail()">📧 Email</button>
+            <button class="btn-outline" onclick="downloadCSV()">📥 CSV</button>
+        </div>
+    </div>
 
-    <script>
-        let inventory = [];
-        const html5QrCode = new Html5Qrcode("reader");
+    <div class="card table-container">
+        <table id="inventoryTable">
+            <thead>
+                <tr>
+                    <th>Item</th>
+                    <th>Min</th>
+                    <th>Max</th>
+                </tr>
+            </thead>
+            <tbody id="inventoryBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    let inventory = [];
+    const html5QrCode = new Html5Qrcode("reader");
+
+    async function toggleCamera(start) {
+        const reader = document.getElementById('reader');
         const btnStart = document.getElementById('btnStart');
         const btnStop = document.getElementById('btnStop');
-        const readerDiv = document.getElementById('reader');
-        const statusText = document.getElementById('camStatus');
+        const status = document.getElementById('camStatus');
 
-        async function toggleCamera(start) {
-            if (start) {
-                readerDiv.style.display = "block";
-                btnStart.style.display = "none";
-                btnStop.style.display = "block";
-                statusText.innerText = "Camera: Active";
+        if (start) {
+            reader.style.display = "block";
+            btnStart.style.display = "none";
+            btnStop.style.display = "flex";
+            status.innerText = "Hardware: Camera Active";
 
-                const config = { fps: 10, qrbox: { width: 250, height: 150 } };
-                
-                try {
-                    await html5QrCode.start(
-                        { facingMode: "environment" }, 
-                        config, 
-                        (decodedText) => {
-                            document.getElementById('item_code').value = decodedText;
-                            if (navigator.vibrate) navigator.vibrate(50);
-                            toggleCamera(false); // Auto-close camera after success
-                        }
-                    );
-                } catch (err) {
-                    alert("Camera error: " + err);
-                    toggleCamera(false);
-                }
-            } else {
-                if (html5QrCode.isScanning) {
-                    await html5QrCode.stop();
-                }
-                readerDiv.style.display = "none";
-                btnStart.style.display = "block";
-                btnStop.style.display = "none";
-                statusText.innerText = "Camera: Off";
+            try {
+                await html5QrCode.start(
+                    { facingMode: "environment" }, 
+                    { fps: 15, qrbox: { width: 250, height: 150 } },
+                    (decodedText) => {
+                        document.getElementById('item_code').value = decodedText;
+                        if (navigator.vibrate) navigator.vibrate(60);
+                        toggleCamera(false);
+                    }
+                );
+            } catch (err) {
+                console.error(err);
+                toggleCamera(false);
             }
+        } else {
+            if (html5QrCode.isScanning) await html5QrCode.stop();
+            reader.style.display = "none";
+            btnStart.style.display = "flex";
+            btnStop.style.display = "none";
+            status.innerText = "Hardware: Idle";
+        }
+    }
+
+    function saveEntry() {
+        const code = document.getElementById('item_code').value;
+        const min = document.getElementById('min_qty').value;
+        const max = document.getElementById('max_qty').value;
+
+        if (!code || !min || !max) {
+            alert("Empty fields!");
+            return;
         }
 
-        function saveEntry() {
-            const code = document.getElementById('item_code').value;
-            const min = document.getElementById('min_qty').value;
-            const max = document.getElementById('max_qty').value;
+        inventory.push({ code, min, max });
+        
+        const row = `<tr><td>${code}</td><td>${min}</td><td>${max}</td></tr>`;
+        document.getElementById('inventoryBody').insertAdjacentHTML('afterbegin', row);
 
-            if (!code || !min || !max) {
-                alert("Please scan a code and enter quantities.");
-                return;
-            }
+        // Reset
+        document.getElementById('item_code').value = "";
+        document.getElementById('min_qty').value = "";
+        document.getElementById('max_qty').value = "";
+    }
 
-            inventory.push({ Item_code: code, Min_Qty: min, Max_Qty: max });
-            
-            // Update Table
-            const row = `<tr><td>${code}</td><td>${min}</td><td>${max}</td></tr>`;
-            document.getElementById('inventoryBody').innerHTML += row;
+    function getCSVContent() {
+        return "Item_code,Min_Qty,Max_Qty\n" + 
+            inventory.map(i => `${i.code},${i.min},${i.max}`).join("\n");
+    }
 
-            // Clear inputs
-            document.getElementById('item_code').value = "";
-            document.getElementById('min_qty').value = "";
-            document.getElementById('max_qty').value = "";
-        }
+    function downloadCSV() {
+        if(inventory.length === 0) return;
+        const blob = new Blob([getCSVContent()], { type: 'text/csv' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'inventory.csv';
+        a.click();
+    }
 
-        function getCSV() {
-            let csv = "Item_code,Min_Qty,Max_Qty\n";
-            inventory.forEach(i => csv += `${i.Item_code},${i.Min_Qty},${i.Max_Qty}\n`);
-            return csv;
-        }
+    function sendEmail() {
+        const email = document.getElementById('email_to').value;
+        if (!email || inventory.length === 0) { alert("Check email/data"); return; }
+        const body = encodeURIComponent("Scan Export:\n\n" + getCSVContent());
+        window.location.href = `mailto:${email}?subject=Inventory Export&body=${body}`;
+    }
+</script>
 
-        function downloadCSV() {
-            if(inventory.length === 0) return alert("List is empty!");
-            const blob = new Blob([getCSV()], { type: 'text/csv' });
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'inventory.csv';
-            a.click();
-        }
-
-        function sendEmail() {
-            if(inventory.length === 0) return alert("List is empty!");
-            const email = document.getElementById('email_to').value;
-            if (!email) return alert("Enter an email!");
-            
-            const subject = "Inventory Scan Data";
-            const body = encodeURIComponent("Scan Results:\n\n" + getCSV());
-            window.location.href = `mailto:${email}?subject=${subject}&body=${body}`;
-        }
-    </script>
 </body>
 </html>
