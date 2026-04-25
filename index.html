@@ -3,114 +3,142 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Barcode Inventory Scanner</title>
+    <title>Battery Efficient Scanner</title>
     <script src="https://unpkg.com/html5-qrcode"></script>
-    <script src="https://cdn.emailjs.com/dist/email.min.js"></script>
     <style>
-        body { font-family: sans-serif; margin: 20px; background: #f4f4f9; }
-        #reader { width: 100%; max-width: 500px; margin: auto; border: 2px solid #333; }
-        .controls { max-width: 500px; margin: 20px auto; display: flex; flex-direction: column; gap: 10px; }
-        input, button { padding: 12px; font-size: 16px; border-radius: 5px; border: 1px solid #ccc; }
-        button { cursor: pointer; color: white; border: none; font-weight: bold; }
-        .btn-save { background: #28a745; }
-        .btn-download { background: #007bff; }
-        .btn-email { background: #6f42c1; }
-        table { width: 100%; margin-top: 20px; border-collapse: collapse; background: white; }
-        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        body { font-family: -apple-system, sans-serif; margin: 15px; background: #f8f9fa; }
+        #reader { width: 100%; max-width: 450px; margin: 10px auto; display: none; border-radius: 8px; overflow: hidden; }
+        .controls { max-width: 450px; margin: auto; display: flex; flex-direction: column; gap: 12px; }
+        input, button { padding: 14px; border-radius: 8px; border: 1px solid #ddd; font-size: 16px; }
+        
+        /* Action Buttons */
+        .btn-scan { background: #000; color: white; font-weight: bold; }
+        .btn-stop { background: #dc3545; color: white; display: none; }
+        .btn-save { background: #28a745; color: white; margin-top: 10px; }
+        .btn-export { background: #007bff; color: white; }
+        
+        table { width: 100%; margin-top: 20px; border-collapse: collapse; font-size: 14px; }
+        th, td { border: 1px solid #eee; padding: 10px; text-align: left; background: white; }
+        .status { text-align: center; color: #666; font-size: 0.9em; margin-bottom: 5px; }
     </style>
 </head>
 <body>
 
-    <h2 style="text-align: center;">Inventory Scanner</h2>
-    
-    <div id="reader"></div>
-
     <div class="controls">
-        <input type="text" id="item_code" placeholder="Item Code (Scanned)" readonly>
-        <input type="number" id="min_qty" placeholder="Min Qty">
-        <input type="number" id="max_qty" placeholder="Max Qty">
-        <button class="btn-save" onclick="saveEntry()">Save Entry</button>
-        <hr>
-        <button class="btn-download" onclick="downloadCSV()">Download CSV</button>
-        <input type="email" id="email_to" placeholder="Enter Email Address">
-        <button class="btn-email" onclick="sendEmail()">Send via Email</button>
+        <p class="status" id="camStatus">Camera: Off</p>
+        <button id="btnStart" class="btn-scan" onclick="toggleCamera(true)">📸 Open Camera</button>
+        <button id="btnStop" class="btn-stop" onclick="toggleCamera(false)">❌ Close Camera</button>
+        
+        <div id="reader"></div>
+
+        <input type="text" id="item_code" placeholder="Item Code" readonly style="background: #e9ecef;">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <input type="number" id="min_qty" placeholder="Min Qty">
+            <input type="number" id="max_qty" placeholder="Max Qty">
+        </div>
+        <button class="btn-save" onclick="saveEntry()">💾 Save to List</button>
+        
+        <hr style="width: 100%; border: 0; border-top: 1px solid #ddd; margin: 10px 0;">
+        
+        <input type="email" id="email_to" placeholder="Recipient Email Address">
+        <button class="btn-export" onclick="sendEmail()">📧 Send via Email</button>
+        <button class="btn-export" style="background:#6c757d;" onclick="downloadCSV()">📥 Download CSV</button>
     </div>
 
     <table id="inventoryTable">
         <thead>
-            <tr>
-                <th>Item_code</th>
-                <th>Min_Qty</th>
-                <th>Max_Qty</th>
-            </tr>
+            <tr><th>Code</th><th>Min</th><th>Max</th></tr>
         </thead>
         <tbody id="inventoryBody"></tbody>
     </table>
 
     <script>
         let inventory = [];
-
-        // 1. Initialize Scanner
         const html5QrCode = new Html5Qrcode("reader");
-        const config = { fps: 10, qrbox: { width: 250, height: 150 } };
+        const btnStart = document.getElementById('btnStart');
+        const btnStop = document.getElementById('btnStop');
+        const readerDiv = document.getElementById('reader');
+        const statusText = document.getElementById('camStatus');
 
-        html5QrCode.start({ facingMode: "environment" }, config, (decodedText) => {
-            document.getElementById('item_code').value = decodedText;
-            // Provide haptic feedback if supported
-            if (navigator.vibrate) navigator.vibrate(100);
-        });
+        async function toggleCamera(start) {
+            if (start) {
+                readerDiv.style.display = "block";
+                btnStart.style.display = "none";
+                btnStop.style.display = "block";
+                statusText.innerText = "Camera: Active";
 
-        // 2. Save Logic
+                const config = { fps: 10, qrbox: { width: 250, height: 150 } };
+                
+                try {
+                    await html5QrCode.start(
+                        { facingMode: "environment" }, 
+                        config, 
+                        (decodedText) => {
+                            document.getElementById('item_code').value = decodedText;
+                            if (navigator.vibrate) navigator.vibrate(50);
+                            toggleCamera(false); // Auto-close camera after success
+                        }
+                    );
+                } catch (err) {
+                    alert("Camera error: " + err);
+                    toggleCamera(false);
+                }
+            } else {
+                if (html5QrCode.isScanning) {
+                    await html5QrCode.stop();
+                }
+                readerDiv.style.display = "none";
+                btnStart.style.display = "block";
+                btnStop.style.display = "none";
+                statusText.innerText = "Camera: Off";
+            }
+        }
+
         function saveEntry() {
             const code = document.getElementById('item_code').value;
             const min = document.getElementById('min_qty').value;
             const max = document.getElementById('max_qty').value;
 
             if (!code || !min || !max) {
-                alert("Please fill all fields!");
+                alert("Please scan a code and enter quantities.");
                 return;
             }
 
-            const item = { Item_code: code, Min_Qty: min, Max_Qty: max };
-            inventory.push(item);
-            updateTable();
+            inventory.push({ Item_code: code, Min_Qty: min, Max_Qty: max });
             
-            // Reset fields
+            // Update Table
+            const row = `<tr><td>${code}</td><td>${min}</td><td>${max}</td></tr>`;
+            document.getElementById('inventoryBody').innerHTML += row;
+
+            // Clear inputs
             document.getElementById('item_code').value = "";
             document.getElementById('min_qty').value = "";
             document.getElementById('max_qty').value = "";
         }
 
-        function updateTable() {
-            const body = document.getElementById('inventoryBody');
-            body.innerHTML = inventory.map(i => 
-                `<tr><td>${i.Item_code}</td><td>${i.Min_Qty}</td><td>${i.Max_Qty}</td></tr>`
-            ).join('');
-        }
-
-        // 3. CSV Export
-        function getCSVContent() {
-            const header = "Item_code,Min_Qty,Max_Qty\n";
-            const rows = inventory.map(i => `${i.Item_code},${i.Min_Qty},${i.Max_Qty}`).join("\n");
-            return header + rows;
+        function getCSV() {
+            let csv = "Item_code,Min_Qty,Max_Qty\n";
+            inventory.forEach(i => csv += `${i.Item_code},${i.Min_Qty},${i.Max_Qty}\n`);
+            return csv;
         }
 
         function downloadCSV() {
-            const blob = new Blob([getCSVContent()], { type: 'text/csv' });
+            if(inventory.length === 0) return alert("List is empty!");
+            const blob = new Blob([getCSV()], { type: 'text/csv' });
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'inventory_data.csv';
+            a.download = 'inventory.csv';
             a.click();
         }
 
-        // 4. Email Integration (Using Mailto for simplicity, works with Gmail/Outlook apps)
         function sendEmail() {
+            if(inventory.length === 0) return alert("List is empty!");
             const email = document.getElementById('email_to').value;
-            if (!email) { alert("Enter an email first!"); return; }
+            if (!email) return alert("Enter an email!");
             
-            const subject = "Inventory Scan Export";
-            const body = encodeURIComponent("Here is the scanned data:\n\n" + getCSVContent());
+            const subject = "Inventory Scan Data";
+            const body = encodeURIComponent("Scan Results:\n\n" + getCSV());
             window.location.href = `mailto:${email}?subject=${subject}&body=${body}`;
         }
     </script>
