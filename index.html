@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Barcode Inventory Scanner</title>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="https://cdn.emailjs.com/dist/email.min.js"></script>
+    <style>
+        body { font-family: sans-serif; margin: 20px; background: #f4f4f9; }
+        #reader { width: 100%; max-width: 500px; margin: auto; border: 2px solid #333; }
+        .controls { max-width: 500px; margin: 20px auto; display: flex; flex-direction: column; gap: 10px; }
+        input, button { padding: 12px; font-size: 16px; border-radius: 5px; border: 1px solid #ccc; }
+        button { cursor: pointer; color: white; border: none; font-weight: bold; }
+        .btn-save { background: #28a745; }
+        .btn-download { background: #007bff; }
+        .btn-email { background: #6f42c1; }
+        table { width: 100%; margin-top: 20px; border-collapse: collapse; background: white; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+    </style>
+</head>
+<body>
+
+    <h2 style="text-align: center;">Inventory Scanner</h2>
+    
+    <div id="reader"></div>
+
+    <div class="controls">
+        <input type="text" id="item_code" placeholder="Item Code (Scanned)" readonly>
+        <input type="number" id="min_qty" placeholder="Min Qty">
+        <input type="number" id="max_qty" placeholder="Max Qty">
+        <button class="btn-save" onclick="saveEntry()">Save Entry</button>
+        <hr>
+        <button class="btn-download" onclick="downloadCSV()">Download CSV</button>
+        <input type="email" id="email_to" placeholder="Enter Email Address">
+        <button class="btn-email" onclick="sendEmail()">Send via Email</button>
+    </div>
+
+    <table id="inventoryTable">
+        <thead>
+            <tr>
+                <th>Item_code</th>
+                <th>Min_Qty</th>
+                <th>Max_Qty</th>
+            </tr>
+        </thead>
+        <tbody id="inventoryBody"></tbody>
+    </table>
+
+    <script>
+        let inventory = [];
+
+        // 1. Initialize Scanner
+        const html5QrCode = new Html5Qrcode("reader");
+        const config = { fps: 10, qrbox: { width: 250, height: 150 } };
+
+        html5QrCode.start({ facingMode: "environment" }, config, (decodedText) => {
+            document.getElementById('item_code').value = decodedText;
+            // Provide haptic feedback if supported
+            if (navigator.vibrate) navigator.vibrate(100);
+        });
+
+        // 2. Save Logic
+        function saveEntry() {
+            const code = document.getElementById('item_code').value;
+            const min = document.getElementById('min_qty').value;
+            const max = document.getElementById('max_qty').value;
+
+            if (!code || !min || !max) {
+                alert("Please fill all fields!");
+                return;
+            }
+
+            const item = { Item_code: code, Min_Qty: min, Max_Qty: max };
+            inventory.push(item);
+            updateTable();
+            
+            // Reset fields
+            document.getElementById('item_code').value = "";
+            document.getElementById('min_qty').value = "";
+            document.getElementById('max_qty').value = "";
+        }
+
+        function updateTable() {
+            const body = document.getElementById('inventoryBody');
+            body.innerHTML = inventory.map(i => 
+                `<tr><td>${i.Item_code}</td><td>${i.Min_Qty}</td><td>${i.Max_Qty}</td></tr>`
+            ).join('');
+        }
+
+        // 3. CSV Export
+        function getCSVContent() {
+            const header = "Item_code,Min_Qty,Max_Qty\n";
+            const rows = inventory.map(i => `${i.Item_code},${i.Min_Qty},${i.Max_Qty}`).join("\n");
+            return header + rows;
+        }
+
+        function downloadCSV() {
+            const blob = new Blob([getCSVContent()], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'inventory_data.csv';
+            a.click();
+        }
+
+        // 4. Email Integration (Using Mailto for simplicity, works with Gmail/Outlook apps)
+        function sendEmail() {
+            const email = document.getElementById('email_to').value;
+            if (!email) { alert("Enter an email first!"); return; }
+            
+            const subject = "Inventory Scan Export";
+            const body = encodeURIComponent("Here is the scanned data:\n\n" + getCSVContent());
+            window.location.href = `mailto:${email}?subject=${subject}&body=${body}`;
+        }
+    </script>
+</body>
+</html>
